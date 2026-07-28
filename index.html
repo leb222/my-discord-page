@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ГРИДЕНТ | Discord Server</title>
+    <style>
+        :root {
+            --bg: #050505;
+            --surface: #0a0a0a;
+            --surface2: #0d0d0d;
+            --surface3: #111;
+            --border: #161616;
+            --border2: #1f1f1f;
+            --border3: #2a2a2a;
+            --text: #a0a0a0;
+            --text-dim: #484848;
+            --text-bright: #ddd;
+            --text-white: #fff;
+            --accent: #5865F2;
+            --accent-dim: #3b45b0;
+            --accent-glow: rgba(88,101,242,0.3);
+            --accent-bg: rgba(88,101,242,0.05);
+            --discord-dark: #2f3136;
+            --discord-darker: #202225;
+            --discord-hover: #393c43;
+            --online: #3ba55c;
+            --idle: #faa61a;
+            --dnd: #ed4245;
+            --offline: #747f8d;
+            --radius: 4px;
+            --transition: 0.2s cubic-bezier(0.4,0,0.2,1);
+        }
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{
+            background:var(--bg);color:var(--text);
+            font-family:'gg sans','Inter','IBM Plex Mono','Courier New',monospace;
+            font-size:12px;line-height:1.5;overflow-x:hidden;
+            cursor:crosshair;letter-spacing:0.3px;min-height:100vh;
+        }
+        .noise-overlay{
+            position:fixed;top:0;left:0;width:100%;height:100%;
+            pointer-events:none;z-index:9999;opacity:0.03;
+            background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+            background-size:180px 180px;
+        }
+        .vignette{
+            position:fixed;top:0;left:0;width:100%;height:100%;
+            pointer-events:none;z-index:9998;
+            background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,0.85) 100%);
+        }
+        .scanlines{
+            position:fixed;top:0;left:0;width:100%;height:100%;
+            pointer-events:none;z-index:9997;
+            background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.08) 3px,rgba(0,0,0,0.08) 4px);
+        }
+        #gridCanvas{
+            position:fixed;top:0;left:0;width:100%;height:100%;
+            z-index:0;pointer-events:none;opacity:0.35;
+        }
+
+        /* LAYOUT */
+        .app{display:flex;min-height:100vh;position:relative;z-index:1;}
+
+        /* SERVER SIDEBAR (Discord-style) */
+        .server-sidebar{
+            width:60px;min-width:60px;background:var(--discord-darker);
+            display:flex;flex-direction:column;align-items:center;
+            padding:12px 0;gap:8px;position:sticky;top:0;height:100vh;
+            overflow-y:auto;z-index:10;
+        }
+        .server-icon{
+            width:44px;height:44px;border-radius:50%;background:#36393f;
+            display:flex;align-items:center;justify-content:center;
+            cursor:pointer;transition:var(--transition);position:relative;
+            font-size:18px;color:#fff;font-weight:700;flex-shrink:0;
+        }
+        .server-icon:hover{border-radius:35%;background:var(--accent);}
+        .server-icon.active{border-radius:35%;background:var(--accent);}
+        .server-icon.active::before{
+            content:'';position:absolute;left:-10px;top:50%;
+            transform:translateY(-50%);width:4px;height:36px;
+            background:#fff;border-radius:0 4px 4px 0;
+        }
+        .server-icon.add{background:#2d2d2d;color:#3ba55c;font-size:24px;}
+        .server-icon.add:hover{background:#3ba55c;color:#fff;border-radius:35%;}
+        .server-separator{width:32px;height:2px;background:#36393f;border-radius:1px;margin:4px 0;}
+
+        /* CHANNEL SIDEBAR */
+        .channel-sidebar{
+            width:220px;min-width:220px;background:var(--discord-dark);
+            display:flex;flex-direction:column;position:sticky;top:0;
+            height:100vh;overflow-y:auto;z-index:9;
+        }
+        .server-header{
+            padding:16px;border-bottom:1px solid #202225;
+            display:flex;align-items:center;justify-content:space-between;
+            cursor:pointer;transition:var(--transition);
+        }
+        .server-header:hover{background:#34373c;}
+        .server-name{font-size:13px;font-weight:700;color:#fff;letter-spacing:1px;}
+        .server-arrow{color:#b9bbbe;font-size:14px;}
+        .channel-list{padding:8px;flex:1;}
+        .channel-category{
+            display:flex;align-items:center;gap:4px;padding:12px 4px 6px;
+            color:#80848e;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:1px;cursor:pointer;
+        }
+        .channel-category:hover{color:#b9bbbe;}
+        .channel-category .arrow{font-size:8px;transition:transform 0.2s;}
+        .channel-item{
+            display:flex;align-items:center;gap:8px;padding:7px 8px;
+            border-radius:var(--radius);cursor:pointer;color:#80848e;
+            font-size:11px;letter-spacing:0.5px;transition:var(--transition);
+            margin-bottom:1px;
+        }
+        .channel-item:hover{background:#34373c;color:#b9bbbe;}
+        .channel-item.active{background:#42464d;color:#fff;}
+        .channel-icon{font-size:14px;width:16px;text-align:center;flex-shrink:0;}
+        .channel-hash{color:#80848e;}
+
+        /* USER AREA */
+        .user-area{
+            padding:8px;background:#292b2f;display:flex;align-items:center;
+            gap:8px;margin-top:auto;
+        }
+        .user-avatar-img{
+            width:28px;height:28px;border-radius:50%;background:#36393f;
+            display:flex;align-items:center;justify-content:center;font-size:12px;
+            color:#fff;flex-shrink:0;
+        }
+        .user-info-text{flex:1;min-width:0;}
+        .user-nick{font-size:11px;color:#fff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .user-tag{font-size:10px;color:#80848e;}
+        .user-buttons{display:flex;gap:4px;}
+        .user-btn{
+            width:28px;height:28px;border-radius:4px;background:transparent;
+            color:#b9bbbe;border:none;cursor:pointer;display:flex;
+            align-items:center;justify-content:center;font-size:14px;transition:var(--transition);
+        }
+        .user-btn:hover{background:#36393f;color:#fff;}
+
+        /* MAIN CONTENT */
+        .main-content{flex:1;display:flex;flex-direction:column;}
+
+        /* TOP BAR */
+        .topbar{
+            padding:12px 20px;border-bottom:1px solid var(--border);
+            display:flex;align-items:center;gap:12px;background:var(--surface);
+        }
+        .channel-name{font-size:13px;font-weight:700;color:#fff;letter-spacing:1px;}
+        .channel-desc{font-size:10px;color:#80848e;margin-left:8px;}
+        .topbar-actions{margin-left:auto;display:flex;gap:8px;}
+        .icon-btn{
+            width:32px;height:32px;border-radius:4px;background:transparent;
+            color:#b9bbbe;border:none;cursor:pointer;display:flex;
+            align-items:center;justify-content:center;font-size:16px;transition:var(--transition);
+        }
+        .icon-btn:hover{background:#36393f;color:#fff;}
+
+        /* CHAT AREA */
+        .chat-area{flex:1;overflow-y:auto;padding:20px;}
+        .message{
+            display:flex;gap:12px;padding:6px 0;transition:var(--transition);
+            border-radius:4px;margin-bottom:2px;
+        }
+        .message:hover{background:rgba(255,255,255,0.02);}
+        .msg-avatar{
+            width:36px;height:36px;border-radius:50%;background:#36393f;
+            display:flex;align-items:center;justify-content:center;font-size:14px;
+            color:#fff;flex-shrink:0;
+        }
+        .msg-content{flex:1;min-width:0;}
+        .msg-header{display:flex;align-items:baseline;gap:8px;margin-bottom:3px;}
+        .msg-user{font-size:12px;font-weight:700;color:#fff;}
+        .msg-time{font-size:9px;color:#80848e;}
+        .msg-text{font-size:12px;color:#b9bbbe;line-height:1.5;word-break:break-word;}
+        .msg-embed{
+            margin-top:8px;background:#2f3136;border-left:3px solid var(--accent);
+            border-radius:4px;padding:12px;
+        }
+        .embed-title{font-size:12px;font-weight:700;color:#00aff4;margin-bottom:4px;}
+        .embed-desc{font-size:11px;color:#b9bbbe;}
+        .embed-image{max-width:300px;border-radius:4px;margin-top:8px;}
+
+        /* INPUT AREA */
+        .input-area{padding:12px 20px;margin:0 16px 16px;background:var(--surface2);border-radius:6px;border:1px solid var(--border);}
+        .input-row{display:flex;gap:10px;align-items:center;}
+        .chat-input{
+            flex:1;padding:10px 14px;background:transparent;border:none;
+            color:#b9bbbe;font-family:inherit;font-size:12px;letter-spacing:0.5px;
+            outline:none;
+        }
+        .chat-input::placeholder{color:#555;}
+        .send-btn{
+            width:36px;height:36px;border-radius:4px;background:var(--accent);
+            color:#fff;border:none;cursor:pointer;display:flex;
+            align-items:center;justify-content:center;font-size:16px;transition:var(--transition);
+        }
+        .send-btn:hover{background:#4752c4;}
+
+        /* MEMBERS SIDEBAR */
+        .members-sidebar{
+            width:200px;min-width:200px;background:var(--surface);
+            border-left:1px solid var(--border);padding:16px 8px;
+            position:sticky;top:0;height:100vh;overflow-y:auto;z-index:8;
+        }
+        .member-group{
+            font-size:10px;font-weight:700;color:#80848e;text-transform:uppercase;
+            letter-spacing:1px;padding:12px 8px 6px;
+        }
+        .member-item{
+            display:flex;align-items:center;gap:8px;padding:6px 8px;
+            border-radius:4px;cursor:pointer;color:#80848e;
+            font-size:11px;transition:var(--transition);
+        }
+        .member-item:hover{background:#34373c;color:#fff;}
+        .member-avatar{
+            width:28px;height:28px;border-radius:50%;background:#36393f;
+            display:flex;align-items:center;justify-content:center;font-size:11px;
+            color:#fff;flex-shrink:0;position:relative;
+        }
+        .status-indicator{
+            position:absolute;bottom:-1px;right:-1px;
+            width:10px;height:10px;border-radius:50%;border:3px solid var(--surface);
+        }
+        .status-indicator.online{background:var(--online);}
+        .status-indicator.idle{background:var(--idle);}
+        .status-indicator.dnd{background:var(--dnd);}
+        .status-indicator.offline{background:var(--offline);}
+
+        /* DISCORD LOGIN BTN */
+        .login-btn{
+            display:flex;align-items:center;gap:8px;padding:10px 18px;
+            background:var(--accent);color:#fff;border:none;border-radius:4px;
+            font-family:inherit;font-size:11px;font-weight:600;cursor:pointer;
+            letter-spacing:1px;transition:var(--transition);
+        }
+        .login-btn:hover{background:#4752c4;box-shadow:0 0 20px var(--accent-glow);}
+        .login-btn img{width:20px;height:20px;}
+
+        /* WELCOME SCREEN */
+        .welcome{
+            display:flex;flex-direction:column;align-items:center;
+            justify-content:center;min-height:60vh;text-align:center;gap:20px;
+        }
+        .welcome-icon{font-size:60px;}
+        .welcome-title{font-size:22px;font-weight:900;color:#fff;letter-spacing:4px;text-transform:uppercase;}
+        .welcome-sub{font-size:11px;color:#80848e;letter-spacing:2px;max-width:400px;line-height:1.6;}
+
+        /* INVITE EMBED */
+        .invite-embed{
+            background:var(--discord-dark);border-radius:8px;overflow:hidden;
+            max-width:400px;margin:0 auto;text-align:left;
+        }
+        .invite-embed-header{
+            padding:16px;background:var(--accent);color:#fff;
+            font-size:14px;font-weight:700;letter-spacing:1px;
+        }
+        .invite-embed-body{padding:16px;}
+        .invite-server-name{font-size:14px;font-weight:700;color:#fff;margin-bottom:4px;}
+        .invite-server-info{font-size:11px;color:#80848e;margin-bottom:12px;}
+        .invite-members{display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+        .invite-avatars{display:flex;}
+        .invite-avatar{
+            width:28px;height:28px;border-radius:50%;background:#36393f;
+            border:2px solid var(--discord-dark);margin-left:-8px;
+            display:flex;align-items:center;justify-content:center;
+            font-size:10px;color:#fff;
+        }
+        .invite-avatar:first-child{margin-left:0;}
+        .invite-count{font-size:11px;color:#80848e;}
+
+        /* TOAST */
+        .toast-container{position:fixed;bottom:20px;right:20px;z-index:10001;display:flex;flex-direction:column;gap:8px;}
+        .toast{
+            padding:10px 16px;border:1px solid var(--accent-dim);background:#0a0a0a;
+            color:#999;font-size:9px;letter-spacing:2px;animation:slideIn 0.3s ease;
+        }
+        @keyframes slideIn{from{transform:translateX(100%);opacity:0;}to{transform:translateX(0);opacity:1;}}
+
+        /* RESPONSIVE */
+        @media(max-width:900px){
+            .members-sidebar{display:none;}
+            .channel-sidebar{width:50px;min-width:50px;}
+            .channel-sidebar .channel-item span,.channel-sidebar .channel-category span,.server-header .server-arrow{display:none;}
+            .channel-sidebar .channel-category{justify-content:center;}
+        }
+        @media(max-width:600px){
+            .server-sidebar{display:none;}
+            .channel-sidebar{display:none;}
+            .main-content{width:100%;}
+        }
+    </style>
+</head>
+<body>
+
+    <div class="noise-overlay"></div>
+    <div class="vignette"></div>
+    <div class="scanlines"></div>
+    <canvas id="gridCanvas"></canvas>
+
+    <div class="app">
+        <!-- SERVER SIDEBAR -->
+        <nav class="server-sidebar">
+            <div class="server-icon active" title="ГРИДЕНТ">G</div>
+            <div class="server-separator"></div>
+            <div class="server-icon" title="Сервер 2" style="background:#36393f;font-size:12px;">S2</div>
+            <div class="server-icon" title="Сервер 3" style="background:#36393f;font-size:12px;">S3</div>
+            <div class="server-icon add" title="Добавить сервер">+</div>
+        </nav>
+
+        <!-- CHANNEL SIDEBAR -->
+        <aside class="channel-sidebar">
+            <div class="server-header">
+                <span class="server-name">ГРИДЕНТ</span>
+                <span class="server-arrow">▾</span>
+            </div>
+            <div class="channel-list">
+                <div class="channel-category"><span class="arrow">▾</span> ИНФОРМАЦИЯ</div>
+                <div class="channel-item active"><span class="channel-icon">📢</span> <span>объявления</span></div>
+                <div class="channel-item"><span class="channel-icon">📋</span> <span>правила</span></div>
+                <div class="channel-item"><span class="channel-icon">🎉</span> <span>новости</span></div>
+
+                <div class="channel-category"><span class="arrow">▾</span> ОБЩЕНИЕ</div>
+                <div class="channel-item"><span class="channel-icon channel-hash">#</span> <span>общий</span></div>
+                <div class="channel-item"><span class="channel-icon channel-hash">#</span> <span>оффтоп</span></div>
+                <div class="channel-item"><span class="channel-icon channel-hash">#</span> <span>флудилка</span></div>
+
+                <div class="channel-category"><span class="arrow">▾</span> ТВОРЧЕСТВО</div>
+                <div class="channel-item"><span class="channel-icon channel-hash">#</span> <span>дизайн</span></div>
+                <div class="channel-item"><span class="channel-icon channel-hash">#</span> <span>код</span></div>
+                <div class="channel-item"><span class="channel-icon channel-hash">#</span> <span>арт</span></div>
+
+                <div class="channel-category"><span class="arrow">▾</span> ГОЛОСОВЫЕ</div>
+                <div class="channel-item"><span class="channel-icon">🔊</span> <span>Общий войс</span></div>
+                <div class="channel-item"><span class="channel-icon">🔊</span> <span>Игры</span></div>
+                <div class="channel-item"><span class="channel-icon">🔊</span> <span>Музыка</span></div>
+            </div>
+
+            <!-- User Area -->
+            <div class="user-area">
+                <div class="user-avatar-img" id="userAvatar">?</div>
+                <div class="user-info-text">
+                    <div class="user-nick" id="userName">Гость</div>
+                    <div class="user-tag">#0000</div>
+                </div>
+                <div class="user-buttons">
+                    <button class="user-btn" title="Настройки">⚙</button>
+                    <button class="user-btn" id="loginBtnSmall" title="Войти">🔑</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="main-content">
+            <!-- TOP BAR -->
+            <div class="topbar">
+                <span style="font-size:18px;color:#80848e;">📢</span>
+                <span class="channel-name">объявления</span>
+                <span class="channel-desc">Важные новости сервера</span>
+                <div class="topbar-actions">
+                    <button class="icon-btn" title="Поиск">🔍</button>
+                    <button class="icon-btn" title="Участники">👥</button>
+                    <button class="icon-btn" title="Закреплённые">📌</button>
+                </div>
+            </div>
+
+            <!-- CHAT -->
+            <div class="chat-area" id="chatArea">
+                <!-- Welcome or messages -->
+                <div class="welcome" id="welcomeScreen">
+                    <div class="welcome-icon">◈</div>
+                    <div class="welcome-title">ГРИДЕНТ</div>
+                    <div class="welcome-sub">
+                        Чёрно-белый авангард Discord. Форма важнее цвета. Смысл важнее шума.
+                    </div>
+                    <br>
+                    <div class="invite-embed">
+                        <div class="invite-embed-header">Вас пригласили на сервер</div>
+                        <div class="invite-embed-body">
+                            <div class="invite-server-name">◈ ГРИДЕНТ</div>
+                            <div class="invite-server-info">Чёрно-белое сообщество • 500+ участников</div>
+                            <div class="invite-members">
+                                <div class="invite-avatars">
+                                    <div class="invite-avatar">A</div>
+                                    <div class="invite-avatar">M</div>
+                                    <div class="invite-avatar">V</div>
+                                    <div class="invite-avatar">D</div>
+                                    <div class="invite-avatar">+</div>
+                                </div>
+                                <span class="invite-count">500+ участников</span>
+                            </div>
+                            <button class="login-btn" onclick="loginWithDiscord()">
+                                <span>🔗</span> Присоединиться через Discord
+                            </button>
+                        </div>
+                    </div>
+                    <br>
+                    <button class="login-btn" onclick="loginWithDiscord()" style="font-size:14px;padding:14px 28px;">
+                        <span>🔐</span> Войти через Discord
+                    </button>
+                </div>
+
+                <!-- Messages (hidden initially) -->
+                <div id="messagesContainer" style="display:none;">
+                    <div class="message">
+                        <div class="msg-avatar">G</div>
+                        <div class="msg-content">
+                            <div class="msg-header"><span class="msg-user">ГРИДЕНТ</span><span class="msg-time">Сегодня, 14:30</span></div>
+                            <div class="msg-text">Добро пожаловать на сервер <b>ГРИДЕНТ</b>! Ознакомьтесь с правилами в канале <span style="color:#00aff4;">#правила</span>.</div>
+                        </div>
+                    </div>
+                    <div class="message">
+                        <div class="msg-avatar" style="background:#5865F2;">A</div>
+                        <div class="msg-content">
+                            <div class="msg-header"><span class="msg-user">admin</span><span class="msg-time">Сегодня, 15:10</span></div>
+                            <div class="msg-text">Обновил дизайн сервера. Теперь всё в чёрно-белой эстетике. Жду фидбек!</div>
+                            <div class="msg-embed">
+                                <div class="embed-title">ГРИДЕНТ v3.0 — Обновление</div>
+                                <div class="embed-desc">Новый дизайн, система ролей, экономика и модерация. Полный список изменений в #новости.</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="message">
+                        <div class="msg-avatar" style="background:#3ba55c;">V</div>
+                        <div class="msg-content">
+                            <div class="msg-header"><span class="msg-user">void_caller</span><span class="msg-time">Сегодня, 15:12</span></div>
+                            <div class="msg-text">Выглядит потрясающе! Минимализм — наше всё.</div>
+                        </div>
+                    </div>
+                    <div class="message">
+                        <div class="msg-avatar" style="background:#faa61a;">M</div>
+                        <div class="msg-content">
+                            <div class="msg-header"><span class="msg-user">monochrome</span><span class="msg-time">Сегодня, 15:15</span></div>
+                            <div class="msg-text">Единственный сервер в Discord, где я реально чувствую эстетику. 🔥</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- INPUT -->
+            <div class="input-area">
+                <div class="input-row">
+                    <span style="color:#80848e;font-size:16px;">➕</span>
+                    <input class="chat-input" id="chatInput" placeholder="Напишите сообщение в #объявления..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){sendMsg();event.preventDefault();}">
+                    <button class="send-btn" onclick="sendMsg()">▶</button>
+                </div>
+            </div>
+        </main>
+
+        <!-- MEMBERS SIDEBAR -->
+        <aside class="members-sidebar">
+            <div class="member-group">Администратор — 1</div>
+            <div class="member-item">
+                <div class="member-avatar">A<span class="status-indicator online"></span></div>
+                <span style="color:#fff;">admin</span>
+            </div>
+
+            <div class="member-group">Модераторы — 2</div>
+            <div class="member-item">
+                <div class="member-avatar">M<span class="status-indicator online"></span></div>
+                <span style="color:#fff;">moderator_one</span>
+            </div>
+            <div class="member-item">
+                <div class="member-avatar">T<span class="status-indicator idle"></span></div>
+                <span>moderator_two</span>
+            </div>
+
+            <div class="member-group">Участники — 47</div>
+            <div class="member-item">
+                <div class="member-avatar">V<span class="status-indicator online"></span></div>
+                <span style="color:#fff;">void_caller</span>
+            </div>
+            <div class="member-item">
+                <div class="member-avatar">M<span class="status-indicator online"></span></div>
+                <span>monochrome</span>
+            </div>
+            <div class="member-item">
+                <div class="member-avatar">D<span class="status-indicator dnd"></span></div>
+                <span>design_prism</span>
+            </div>
+            <div class="member-item">
+                <div class="member-avatar">P<span class="status-indicator online"></span></div>
+                <span>py_architect</span>
+            </div>
+            <div class="member-item">
+                <div class="member-avatar">S<span class="status-indicator offline"></span></div>
+                <span style="color:#747f8d;">sound_void</span>
+            </div>
+            <div class="member-item">
+                <div class="member-avatar">W<span class="status-indicator offline"></span></div>
+                <span style="color:#747f8d;">white_noise</span>
+            </div>
+            <div class="member-item" style="color:#80848e;font-size:10px;padding-left:16px;">
+                ... и ещё 41 участник
+            </div>
+        </aside>
+    </div>
+
+    <!-- TOAST -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        // ═══════════ DISCORD CONFIG ═══════════
+        const DISCORD_CLIENT_ID = 'YOUR_CLIENT_ID'; // Замени на свой Client ID
+        const DISCORD_REDIRECT_URI = window.location.origin + window.location.pathname;
+        const DISCORD_INVITE = 'https://discord.gg/G2U9HyGQz4';
+        const DISCORD_API = 'https://discord.com/api/v10';
+
+        // ═══════════ STATE ═══════════
+        let currentUser = null;
+        let isLoggedIn = false;
+
+        // ═══════════ GRID CANVAS ═══════════
+        const canvas = document.getElementById('gridCanvas');
+        const ctx = canvas.getContext('2d');
+        let w,h,mx=0,my=0;
+        function resize(){w=canvas.width=innerWidth;h=canvas.height=innerHeight;}
+        resize();window.addEventListener('resize',resize);
+        document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;});
+        function draw(){
+            ctx.clearRect(0,0,w,h);
+            const s=45,ox=(mx/w-0.5)*10,oy=(my/h-0.5)*10;
+            ctx.strokeStyle='rgba(88,101,242,0.025)';ctx.lineWidth=0.5;
+            for(let x=ox%s;x<w;x+=s){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
+            for(let y=oy%s;y<h;y+=s){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+            const nx=Math.round(mx/s)*s+(ox%s),ny=Math.round(my/s)*s+(oy%s);
+            ctx.strokeStyle='rgba(88,101,242,0.1)';ctx.lineWidth=1;
+            ctx.beginPath();ctx.moveTo(nx,0);ctx.lineTo(nx,h);ctx.stroke();
+            ctx.beginPath();ctx.moveTo(0,ny);ctx.lineTo(w,ny);ctx.stroke();
+            ctx.fillStyle='#5865F2';ctx.globalAlpha=0.5;
+            ctx.beginPath();ctx.arc(nx,ny,2.5,0,Math.PI*2);ctx.fill();
+            ctx.globalAlpha=1;
+            requestAnimationFrame(draw);
+        }
+        draw();
+
+        // ═══════════ TOAST ═══════════
+        function toast(msg){
+            const t=document.createElement('div');t.className='toast';t.textContent='◈ '+msg;
+            document.getElementById('toastContainer').appendChild(t);
+            setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity 0.3s';setTimeout(()=>t.remove(),300);},2500);
+        }
+
+        // ═══════════ DISCORD LOGIN ═══════════
+        function loginWithDiscord(){
+            if(DISCORD_CLIENT_ID === 'YOUR_CLIENT_ID'){
+                // Demo mode — fake login
+                demoLogin();
+                return;
+            }
+            const scope = 'identify guilds';
+            const authUrl = `https://discord.com/api/oauth2/authorize?client_id=${DISCORD_CLIENT_ID}&redirect_uri=${encodeURIComponent(DISCORD_REDIRECT_URI)}&response_type=code&scope=${scope}`;
+            window.location.href = authUrl;
+        }
+
+        function demoLogin(){
+            currentUser = {
+                id:'123456789',
+                username:'grydent_user',
+                discriminator:'0001',
+                avatar:null,
+            };
+            isLoggedIn = true;
+            updateUIAfterLogin();
+            toast('Вход выполнен (демо-режим)');
+        }
+
+        async function handleOAuthCallback(){
+            const params = new URLSearchParams(window.location.search);
+            const code = params.get('code');
+            if(!code) return;
+
+            try{
+                const response = await fetch(`${DISCORD_API}/oauth2/token`,{
+                    method:'POST',
+                    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+                    body:new URLSearchParams({
+                        client_id:DISCORD_CLIENT_ID,
+                        client_secret:'YOUR_CLIENT_SECRET',
+                        grant_type:'authorization_code',
+                        code:code,
+                        redirect_uri:DISCORD_REDIRECT_URI,
+                    }),
+                });
+                const data = await response.json();
+                if(data.access_token){
+                    const userRes = await fetch(`${DISCORD_API}/users/@me`,{
+                        headers:{Authorization:`Bearer ${data.access_token}`},
+                    });
+                    currentUser = await userRes.json();
+                    isLoggedIn = true;
+                    updateUIAfterLogin();
+                    window.history.replaceState({},document.title,window.location.pathname);
+                    toast('Вход выполнен: ' + currentUser.username);
+                }
+            }catch(e){
+                toast('Ошибка входа через Discord');
+            }
+        }
+
+        function updateUIAfterLogin(){
+            if(!currentUser) return;
+            document.getElementById('userName').textContent = currentUser.username;
+            document.getElementById('userAvatar').textContent = currentUser.username[0].toUpperCase();
+            document.getElementById('welcomeScreen').style.display = 'none';
+            document.getElementById('messagesContainer').style.display = 'block';
+            document.getElementById('loginBtnSmall').style.display = 'none';
+        }
+
+        // ═══════════ SEND MESSAGE ═══════════
+        function sendMsg(){
+            const input = document.getElementById('chatInput');
+            if(!input.value.trim()) return;
+            if(!isLoggedIn){
+                toast('Войдите через Discord для отправки сообщений');
+                return;
+            }
+            const container = document.getElementById('messagesContainer');
+            const div = document.createElement('div');
+            div.className = 'message';
+            div.innerHTML = `
+                <div class="msg-avatar" style="background:#5865F2;">${currentUser.username[0].toUpperCase()}</div>
+                <div class="msg-content">
+                    <div class="msg-header">
+                        <span class="msg-user">${currentUser.username}</span>
+                        <span class="msg-time">Сейчас</span>
+                    </div>
+                    <div class="msg-text">${input.value}</div>
+                </div>
+            `;
+            container.appendChild(div);
+            document.getElementById('chatArea').scrollTop = document.getElementById('chatArea').scrollHeight;
+            input.value = '';
+            toast('Сообщение отправлено');
+        }
+
+        // ═══════════ CHANNEL SWITCH ═══════════
+        document.querySelectorAll('.channel-item').forEach(item => {
+            item.addEventListener('click',function(){
+                document.querySelectorAll('.channel-item').forEach(i=>i.classList.remove('active'));
+                this.classList.add('active');
+                const chName = this.querySelector('span:last-child')?.textContent || 'канал';
+                document.querySelector('.channel-name').textContent = chName;
+                toast('Канал: ' + chName);
+            });
+        });
+
+        // ═══════════ RIPPLE ═══════════
+        document.addEventListener('click',function(e){
+            const ripple=document.createElement('div');
+            ripple.style.cssText=`position:fixed;top:${e.clientY}px;left:${e.clientX}px;width:0;height:0;border:1px solid var(--accent);border-radius:50%;transform:translate(-50%,-50%);animation:rip 0.6s ease-out forwards;pointer-events:none;z-index:10000;`;
+            document.body.appendChild(ripple);
+            ripple.addEventListener('animationend',()=>ripple.remove());
+        });
+        const rs=document.createElement('style');
+        rs.textContent='@keyframes rip{0%{width:0;height:0;opacity:0.5}100%{width:150px;height:150px;opacity:0}}';
+        document.head.appendChild(rs);
+
+        // ═══════════ INIT ═══════════
+        handleOAuthCallback();
+        console.log('%cГРИДЕНТ %cDISCORD %cСервер',
+            'font-size:20px;font-weight:bold;color:#fff;',
+            'font-size:14px;color:#5865F2;',
+            'font-size:10px;color:#888;');
+        console.log('%cПрисоединяйся: https://discord.gg/G2U9HyGQz4','color:#5865F2;');
+    </script>
+</body>
+</html>
